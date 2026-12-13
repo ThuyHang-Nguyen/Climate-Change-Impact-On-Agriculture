@@ -2,7 +2,6 @@
 
 from typing import Callable, Iterable, Optional
 import numpy as np
-import pandas as pd
 from scipy import stats
 
 from .config import RANDOM_STATE
@@ -27,62 +26,6 @@ def mann_kendall(y: Iterable[float], x: Optional[Iterable[float]] = None) -> dic
     x_arr = np.arange(len(y_arr), dtype=float) if x is None else np.asarray(list(x), dtype=float)
     tau, p_val = stats.kendalltau(x_arr, y_arr)
     return {"tau": float(tau), "p_value": float(p_val)}
-
-
-def block_bootstrap_ci(
-    values: Iterable[float],
-    stat_fn: Callable[[np.ndarray], float] = np.mean,
-    block: int = 4,
-    B: int = 5000,
-    seed: int = RANDOM_STATE,
-    alpha: float = 0.05,
-) -> tuple[float, float, float]:
-    """Moving-block bootstrap confidence interval for a 1D time series."""
-    arr = np.asarray(list(values), dtype=float)
-    n = len(arr)
-    point = float(stat_fn(arr))
-    if n <= block:
-        return point, point, point
-
-    rng = np.random.default_rng(seed)
-    n_starts = n - block + 1
-    n_blocks = int(np.ceil(n / block))
-    boot = np.empty(B, dtype=float)
-    for b in range(B):
-        starts = rng.integers(0, n_starts, size=n_blocks)
-        idx = np.concatenate([np.arange(s, s + block) for s in starts])[:n]
-        boot[b] = stat_fn(arr[idx])
-
-    lo = float(np.quantile(boot, alpha / 2))
-    hi = float(np.quantile(boot, 1 - alpha / 2))
-    return point, lo, hi
-
-
-def cluster_bootstrap_ci(
-    df: pd.DataFrame,
-    group_col: str,
-    stat_fn: Callable[[pd.DataFrame], float],
-    B: int = 5000,
-    seed: int = RANDOM_STATE,
-    alpha: float = 0.05,
-) -> tuple[float, float, float]:
-    """Cluster bootstrap resampling unique groups (e.g., countries) with replacement."""
-    point = float(stat_fn(df))
-    groups = [g for _, g in df.groupby(group_col, sort=False)]
-    n_groups = len(groups)
-    if n_groups < 2:
-        return point, point, point
-
-    rng = np.random.default_rng(seed)
-    boot = np.empty(B, dtype=float)
-    for b in range(B):
-        idx = rng.integers(0, n_groups, size=n_groups)
-        sampled = pd.concat([groups[i] for i in idx], ignore_index=True)
-        boot[b] = stat_fn(sampled)
-
-    lo = float(np.quantile(boot, alpha / 2))
-    hi = float(np.quantile(boot, 1 - alpha / 2))
-    return point, lo, hi
 
 
 def array_bootstrap_ci(
@@ -149,14 +92,6 @@ def topk_share(x: Iterable[float], k: int) -> float:
     return float(arr[:k].sum() / tot)
 
 
-def cliffs_delta(a: Iterable[float], b: Iterable[float]) -> float:
-    """Non-parametric Cliff's delta effect size in [-1, 1] for independent samples."""
-    x = np.asarray(list(a), dtype=float)
-    y = np.asarray(list(b), dtype=float)
-    diff = x[:, None] - y[None, :]
-    return float((np.sum(diff > 0) - np.sum(diff < 0)) / (len(x) * len(y)))
-
-
 def rank_biserial_paired(diff: Iterable[float]) -> float:
     """Matched-pairs rank-biserial correlation from non-zero signed differences."""
     d = np.asarray(list(diff), dtype=float)
@@ -185,8 +120,3 @@ def holm_bonferroni(pvals: Iterable[float]) -> np.ndarray:
     adj = np.empty(m, dtype=float)
     adj[order] = adj_sorted
     return adj
-
-
-def log_change(a: Iterable[float], b: Iterable[float]) -> np.ndarray:
-    """Symmetric log change log(b / a)."""
-    return np.log(np.asarray(b, dtype=float) / np.asarray(a, dtype=float))
